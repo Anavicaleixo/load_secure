@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/supabase/auth_service.dart';
+import '../../../core/routes/app_routes.dart';
+import '../../../shared/widgets/app_drawer.dart';
+import '../../../shared/widgets/bottom_nav_bar.dart';
+import '../../cargos/models/cargo_model.dart';
+import '../../cargos/services/cargo_service.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final String? initialSection;
+
+  const DashboardScreen({super.key, this.initialSection});
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -13,8 +22,62 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _currentIndex = 0;
   int _columnsPage = 0;
+  final CargoService _cargoService = CargoService();
+  late Future<List<CargoModel>> _cargosFuture;
+  late Future<List<Map<String, dynamic>>> _movementsFuture;
+  late Future<List<Map<String, dynamic>>> _impactsFuture;
   final PageController _columnsPageCtrl = PageController();
   final ScrollController _mainScrollCtrl = ScrollController();
+  final GlobalKey _movementsSectionKey = GlobalKey();
+  final GlobalKey _impactsSectionKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _cargosFuture = _cargoService.fetchCargos();
+    _movementsFuture = _cargoService.fetchRecentMovements();
+    _impactsFuture = _cargoService.fetchRecentImpacts();
+    _scheduleSectionScroll(widget.initialSection);
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection) {
+      _scheduleSectionScroll(widget.initialSection);
+    }
+  }
+
+  void _scheduleSectionScroll(String? section) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (section == null || section.isEmpty) {
+        if (_mainScrollCtrl.hasClients) {
+          _mainScrollCtrl.animateTo(
+            0,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOut,
+          );
+        }
+        return;
+      }
+
+      final key = section == 'impactos'
+          ? _impactsSectionKey
+          : section == 'movimentacoes'
+              ? _movementsSectionKey
+              : null;
+      final targetContext = key?.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut,
+          alignment: 0.08,
+        );
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -26,15 +89,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _onNavTap(int index) {
     setState(() => _currentIndex = index);
     if (index == 1) {
-      _mainScrollCtrl.animateTo(
-        _mainScrollCtrl.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
-      );
-      Future.delayed(const Duration(milliseconds: 300), () {
-        _columnsPageCtrl.animateToPage(1, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-        setState(() => _columnsPage = 1);
-      });
+      context.go(AppRoutes.cargos);
+    } else if (index == 2) {
+      context.go(AppRoutes.routes);
+    } else if (index == 3) {
+      context.go(AppRoutes.profile);
     }
   }
 
@@ -45,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final firstName = userName.split(' ').first;
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
+      drawer: const AppDrawer(),
       appBar: _buildAppBar(),
       body: SingleChildScrollView(
         controller: _mainScrollCtrl,
@@ -59,9 +119,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _buildSwipeHint(),
             _buildSummaryCards(),
             const SizedBox(height: 24),
-            _buildCriticalPoints(),
+            KeyedSubtree(
+              key: _movementsSectionKey,
+              child: _buildCriticalPoints(),
+            ),
             const SizedBox(height: 24),
-            _buildTwoColumnsSection(),
+            KeyedSubtree(
+              key: _impactsSectionKey,
+              child: _buildTwoColumnsSection(),
+            ),
           ],
         ),
       ),
@@ -75,7 +141,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      leading: IconButton(icon: const Icon(Icons.menu, color: Colors.white), onPressed: () {}),
+      leading: Builder(
+        builder: (context) => IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white),
+          onPressed: () => Scaffold.of(context).openDrawer(),
+        ),
+      ),
       title: RichText(
         text: TextSpan(children: [
           TextSpan(text: 'LOAD', style: GoogleFonts.rajdhani(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1.5)),
@@ -105,28 +176,80 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildCriticalAlert() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.red.withAlpha(15), border: Border.all(color: AppColors.red.withAlpha(50)), borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        const Icon(Icons.warning_amber_rounded, color: AppColors.red, size: 32),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('4 Impacto(s) crítico(s) detectado(s)', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.red)),
-          const SizedBox(height: 4),
-          Text('Verifique as movimentações afetadas e ordens de inspeção geradas.', style: GoogleFonts.inter(fontSize: 11, color: Colors.white70, height: 1.3)),
-        ])),
-        const SizedBox(width: 8),
-        ElevatedButton(
-          onPressed: () {},
-          style: ElevatedButton.styleFrom(backgroundColor: AppColors.red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(0, 36), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-          child: Row(children: [
-            Text('Ver', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
-            const SizedBox(width: 4),
-            const Icon(Icons.arrow_forward, size: 14),
-          ]),
-        ),
-      ]),
+    return FutureBuilder<List<CargoModel>>(
+      future: _cargosFuture,
+      builder: (context, snapshot) {
+        final criticalCount = snapshot.data
+                ?.where((cargo) =>
+                    (cargo.riskLevel == 'Alto' ||
+                        cargo.riskLevel == 'Crítico') &&
+                    cargo.impactCount > 0)
+                .length ??
+            0;
+        final title = snapshot.hasError
+            ? 'Não foi possível carregar os impactos'
+            : snapshot.connectionState == ConnectionState.waiting
+                ? 'Carregando indicadores...'
+                : '$criticalCount carga(s) com risco e impactos';
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.red.withAlpha(15),
+            border: Border.all(color: AppColors.red.withAlpha(50)),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded,
+                  color: AppColors.red, size: 32),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.red)),
+                    const SizedBox(height: 4),
+                    Text(
+                      snapshot.hasError
+                          ? snapshot.error.toString()
+                          : 'Consulte as cargas registradas no banco de dados.',
+                      style: GoogleFonts.inter(
+                          fontSize: 11,
+                          color: Colors.white70,
+                          height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () => context.go(AppRoutes.cargos),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.red,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 36),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+                child: Row(
+                  children: [
+                    Text('Ver',
+                        style: GoogleFonts.inter(
+                            fontSize: 12, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_forward, size: 14),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -142,19 +265,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSummaryCards() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      clipBehavior: Clip.none,
-      child: IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 160, child: _SummaryCard(title: 'MOVIMENTAÇÕES', value: '18', subtitle: 'Total registradas', icon: Icons.local_shipping_outlined)),
-          const SizedBox(width: 12),
-          SizedBox(width: 180, child: _SummaryCard(title: 'IMPACTOS DETECTADOS', value: '28', subtitle: '▼ 12% vs. período anterior', subtitleColor: AppColors.red, icon: Icons.bolt_outlined)),
-          const SizedBox(width: 12),
-          SizedBox(width: 160, child: _SummaryCard(title: 'REDUÇÃO DE PERDAS', value: '65%', subtitle: 'Após implantação', icon: Icons.trending_down_rounded)),
-        ]),
-      ),
+    return FutureBuilder<List<CargoModel>>(
+      future: _cargosFuture,
+      builder: (context, snapshot) {
+        final cargos = snapshot.data ?? const <CargoModel>[];
+        final movements =
+            cargos.fold<int>(0, (total, cargo) => total + cargo.movementCount);
+        final impacts =
+            cargos.fold<int>(0, (total, cargo) => total + cargo.impactCount);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          clipBehavior: Clip.none,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 160,
+                  child: _SummaryCard(
+                    title: 'MOVIMENTAÇÕES',
+                    value: snapshot.hasError
+                        ? '—'
+                        : snapshot.connectionState == ConnectionState.waiting
+                            ? '…'
+                            : '$movements',
+                    subtitle: 'Registradas no sistema',
+                    icon: Icons.local_shipping_outlined,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 180,
+                  child: _SummaryCard(
+                    title: 'IMPACTOS DETECTADOS',
+                    value: snapshot.hasError
+                        ? '—'
+                        : snapshot.connectionState == ConnectionState.waiting
+                            ? '…'
+                            : '$impacts',
+                    subtitle: 'Nas cargas cadastradas',
+                    icon: Icons.bolt_outlined,
+                    subtitleColor: AppColors.red,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 160,
+                  child: _SummaryCard(
+                    title: 'CARGAS MONITORADAS',
+                    value: snapshot.hasError
+                        ? '—'
+                        : snapshot.connectionState == ConnectionState.waiting
+                            ? '…'
+                            : '${cargos.length}',
+                    subtitle: 'No seu cadastro',
+                    icon: Icons.inventory_2_outlined,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -169,10 +342,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Text('Pontos críticos da fábrica', style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
         ]),
         const SizedBox(height: 24),
-        _buildPointRow(1, 'Rampa Expedição', '6'),
-        _buildPointRow(2, 'Estoque 3', '6'),
-        _buildPointRow(3, 'Setor de QA', '4'),
-        _buildPointRow(4, 'Doca de Recebimento', '4'),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _movementsFuture,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text(
+                'Erro ao carregar movimentações: ${snapshot.error}',
+                style: GoogleFonts.inter(fontSize: 11, color: AppColors.error),
+              );
+            }
+            final counts = <String, int>{};
+            for (final movement in snapshot.data ?? const []) {
+              final location = movement['location'] as String;
+              counts[location] = (counts[location] ?? 0) + 1;
+            }
+            final points = counts.entries.toList()
+              ..sort((a, b) => b.value.compareTo(a.value));
+            if (points.isEmpty) {
+              return Text(
+                snapshot.connectionState == ConnectionState.waiting
+                    ? 'Carregando movimentações...'
+                    : 'Ainda não há movimentações registradas.',
+                style: GoogleFonts.inter(
+                    fontSize: 12, color: AppColors.textSecondary),
+              );
+            }
+            return Column(
+              children: points.take(4).toList().asMap().entries.map((entry) {
+                return _buildPointRow(
+                  entry.key + 1,
+                  entry.value.key,
+                  '${entry.value.value}',
+                );
+              }).toList(),
+            );
+          },
+        ),
         const SizedBox(height: 12),
         GestureDetector(
           onTap: () {},
@@ -245,29 +450,102 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withAlpha(10), width: 1), boxShadow: [BoxShadow(color: Colors.black.withAlpha(40), blurRadius: 10, offset: const Offset(0, 4))]),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _buildImpactItem('Alto', 'Corredor Central', '27/03/2026, 21:33', '9.9 g', AppColors.red),
-                  _buildImpactItem('Médio', 'Rampa Expedição', '27/03/2026, 21:22', '5.7 g', Colors.orange),
-                  _buildImpactItem('Médio', 'Setor de QA', '27/03/2026, 21:12', '5.3 g', Colors.orange),
-                  _buildImpactItem('Crítico', 'Linha de Produção 1', '27/03/2026, 15:54', '13.4 g', AppColors.red),
-                  _buildImpactItem('Médio', 'Estoque 3', '27/03/2026, 01:41', '6.1 g', Colors.orange),
-                ]),
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _impactsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Erro ao carregar impactos: ${snapshot.error}',
+                      style: GoogleFonts.inter(
+                          fontSize: 12, color: AppColors.error),
+                    );
+                  }
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                        child: CircularProgressIndicator(
+                            color: AppColors.red));
+                  }
+                  final impacts = snapshot.data ?? const [];
+                  if (impacts.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'Ainda não há impactos registrados.',
+                        style: GoogleFonts.inter(
+                            fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    );
+                  }
+                  return ListView(
+                    children: impacts.map((impact) {
+                      final severity = impact['severity'] as String;
+                      final recordedAt =
+                          DateTime.parse(impact['recorded_at'] as String)
+                              .toLocal();
+                      final date =
+                          '${recordedAt.day.toString().padLeft(2, '0')}/${recordedAt.month.toString().padLeft(2, '0')}/${recordedAt.year}, ${recordedAt.hour.toString().padLeft(2, '0')}:${recordedAt.minute.toString().padLeft(2, '0')}';
+                      final value = (impact['impact_g'] as num).toDouble();
+                      final color = severity == 'Baixo'
+                          ? AppColors.success
+                          : severity == 'Médio'
+                              ? AppColors.warning
+                              : AppColors.red;
+                      return _buildImpactItem(
+                        severity,
+                        impact['location'] as String,
+                        date,
+                        '${value.toStringAsFixed(1)} g',
+                        color,
+                      );
+                    }).toList(),
+                  );
+                },
               ),
             ),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withAlpha(10), width: 1), boxShadow: [BoxShadow(color: Colors.black.withAlpha(40), blurRadius: 10, offset: const Offset(0, 4))]),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _buildLoadItem('Monitor Industrial', 'Caixa - alta fragilidade', '0 impactos', 'Alto', AppColors.red),
-                  _buildLoadItem('Motor Elétrico', 'Pallet - média fragilidade', '0 impactos', 'Médio', Colors.orange),
-                  _buildLoadItem('Produtos Químicos', 'Container - baixa fragilidade', '0 impactos', 'Alto', AppColors.red),
-                  _buildLoadItem('Vidros Temp.', 'Pallet - alta fragilidade', '0 impactos', 'Alto', AppColors.red),
-                  _buildLoadItem('Bebidas Envasadas', 'Caixa comum', '0 impactos', 'Médio', Colors.orange),
-                ]),
+              child: FutureBuilder<List<CargoModel>>(
+                future: _cargosFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Erro ao carregar cargas: ${snapshot.error}',
+                      style: GoogleFonts.inter(
+                          fontSize: 12, color: AppColors.error),
+                    );
+                  }
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                        child: CircularProgressIndicator(
+                            color: AppColors.red));
+                  }
+                  final cargos = snapshot.data ?? const <CargoModel>[];
+                  if (cargos.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'Cadastre uma carga para acompanhar os dados.',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                            fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    );
+                  }
+                  return ListView(
+                    children: cargos
+                        .map((cargo) => _buildLoadItem(
+                              cargo.name,
+                              '${cargo.packageType} • fragilidade ${cargo.fragilityLevel.toLowerCase()}',
+                              '${cargo.impactCount} impactos',
+                              cargo.riskLevel,
+                              cargo.riskLevel == 'Baixo'
+                                  ? AppColors.success
+                                  : cargo.riskLevel == 'Médio'
+                                      ? AppColors.warning
+                                      : AppColors.red,
+                            ))
+                        .toList(),
+                  );
+                },
               ),
             ),
           ],
@@ -436,35 +714,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: 60, height: 60,
       margin: const EdgeInsets.only(top: 30),
       decoration: BoxDecoration(color: AppColors.red, shape: BoxShape.circle, boxShadow: [BoxShadow(color: AppColors.red.withAlpha(100), blurRadius: 15, spreadRadius: 2, offset: const Offset(0, 5))]),
-      child: IconButton(icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28), onPressed: () {}),
+      child: IconButton(icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28), onPressed: () => context.go(AppRoutes.scan)),
     );
   }
 
   Widget _buildBottomNav() {
-    return BottomAppBar(
-      color: AppColors.surface,
-      shape: const CircularNotchedRectangle(),
-      notchMargin: 8,
-      child: SizedBox(height: 60, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        _buildNavItem(Icons.home_filled, 'Início', 0),
-        _buildNavItem(Icons.inventory_2_outlined, 'Cargas', 1),
-        const SizedBox(width: 40),
-        _buildNavItem(Icons.location_on_outlined, 'Mapas', 2),
-        _buildNavItem(Icons.person_outline, 'Perfil', 3),
-      ])),
-    );
-  }
-
-  Widget _buildNavItem(IconData icon, String label, int index) {
-    final isSelected = _currentIndex == index;
-    final color = isSelected ? AppColors.red : AppColors.textSecondary;
-    return InkWell(
-      onTap: () => _onNavTap(index),
-      child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(icon, color: color, size: 24),
-        const SizedBox(height: 4),
-        Text(label, style: GoogleFonts.inter(fontSize: 10, fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400, color: color)),
-      ]),
+    return BottomNavBar(
+      currentIndex: _currentIndex,
+      onTap: _onNavTap,
     );
   }
 }

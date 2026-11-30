@@ -56,8 +56,9 @@ class _SqlSetupScreenState extends State<SqlSetupScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Execute os scripts abaixo no SQL Editor do Supabase.\n'
-                    'Execute na ordem: Profiles → Sectors → Machines → Alerts.',
+                    'Execute primeiro o schema completo no SQL Editor do Supabase. '
+                    'Depois, execute o segundo script para inserir ou atualizar as '
+                    '51 cargas em todas as contas ativas.',
                     style: GoogleFonts.inter(
                       fontSize: 13,
                       color: AppColors.textSecondary,

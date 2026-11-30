@@ -74,4 +74,31 @@ class AuthService extends ChangeNotifier {
         .maybeSingle();
     return data;
   }
+
+  Future<void> updateCurrentProfile({
+    required String name,
+    required String company,
+    required String phone,
+  }) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('Faça login para atualizar o perfil.');
+    }
+
+    await _client.from('profiles').upsert({
+      'id': user.id,
+      'name': name.trim(),
+      'company': company.trim(),
+      'phone': phone.trim(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).select('id').single();
+    await _client.auth.updateUser(
+      UserAttributes(data: {
+        'name': name.trim(),
+        'company': company.trim(),
+        'phone': phone.trim(),
+      }),
+    );
+    notifyListeners();
+  }
 }

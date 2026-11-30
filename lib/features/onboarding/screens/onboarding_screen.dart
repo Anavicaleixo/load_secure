@@ -1,14 +1,50 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/supabase/auth_service.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/constants/legal_terms.dart';
 import '../../../core/utils/file_downloader/file_downloader.dart';
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(AppConstants.splashDuration, _continue);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  void _continue() {
+    if (!mounted) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    context.go(session == null ? AppRoutes.onboarding : AppRoutes.dashboard);
+  }
+
+  @override
+  Widget build(BuildContext context) => _WelcomePage(onGetStarted: _continue);
+}
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -19,9 +55,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  final PageController _pageController = PageController();
   late final TabController _tabController;
-  int _currentPage = 0;
 
   // Login controllers
   final _loginEmailCtrl    = TextEditingController();
@@ -53,7 +87,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   void dispose() {
-    _pageController.dispose();
     _tabController.dispose();
     _loginEmailCtrl.dispose();
     _loginPasswordCtrl.dispose();
@@ -64,14 +97,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _regPassCtrl.dispose();
     _regConfirmCtrl.dispose();
     super.dispose();
-  }
-
-  void _goToPage(int page) {
-    _pageController.animateToPage(
-      page,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-    );
   }
 
   Future<void> _onLogin() async {
@@ -413,51 +438,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final keyboardOpen = bottomInset > 50;
-
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
       resizeToAvoidBottomInset: true,
-      body: Stack(
-        children: [
-          // ── PageView ──────────────────────────────────────────────────────
-          PageView(
-            controller: _pageController,
-            onPageChanged: (i) => setState(() => _currentPage = i),
-            children: [
-              _WelcomePage(onGetStarted: () => _goToPage(1)),
-              _buildAuthPage(),
-            ],
-          ),
-
-          // ── Dots — visíveis em ambas as páginas (some com teclado aberto) ─
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 200),
-            bottom: keyboardOpen ? -40 : 20,
-            left: 0,
-            right: 0,
-            child: AnimatedOpacity(
-              opacity: keyboardOpen ? 0 : 1,
-              duration: const Duration(milliseconds: 200),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    onTap: () => _goToPage(0),
-                    child: _Dot(active: _currentPage == 0),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => _goToPage(1),
-                    child: _Dot(active: _currentPage == 1),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+      body: _buildAuthPage(),
     );
   }
 
@@ -1129,24 +1113,6 @@ class _FeatureItem extends StatelessWidget {
   }
 }
 
-// ─── Widget: Bolinha ──────────────────────────────────────────────────────────
-class _Dot extends StatelessWidget {
-  final bool active;
-  const _Dot({required this.active});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      width: active ? 20 : 8,
-      height: 8,
-      decoration: BoxDecoration(
-        color: active ? AppColors.red : AppColors.textDisabled,
-        borderRadius: BorderRadius.circular(4),
-      ),
-    );
-  }
-}
 
 // ─── Widget: Device Placeholder ───────────────────────────────────────────────
 class _DevicePlaceholder extends StatelessWidget {
