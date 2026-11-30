@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/bottom_nav_bar.dart';
 import '../models/cargo_model.dart';
 import '../services/cargo_service.dart';
@@ -65,7 +66,8 @@ class _ScanScreenState extends State<ScanScreen> {
       if (!mounted) return;
       if (cargo == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nenhuma carga encontrada para esse código.')),
+          const SnackBar(
+              content: Text('Nenhuma carga encontrada para esse código.')),
         );
         return;
       }
@@ -118,7 +120,8 @@ class _ScanScreenState extends State<ScanScreen> {
             onPressed: () {
               if (locationController.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Informe o local da movimentação.')),
+                  const SnackBar(
+                      content: Text('Informe o local da movimentação.')),
                 );
                 return;
               }
@@ -145,7 +148,9 @@ class _ScanScreenState extends State<ScanScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível registrar a movimentação: $error')),
+          SnackBar(
+              content:
+                  Text('Não foi possível registrar a movimentação: $error')),
         );
       }
     }
@@ -154,11 +159,14 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.backgroundDark,
+        drawer: const AppDrawer(),
         appBar: AppBar(
           backgroundColor: Colors.black,
-          leading: IconButton(
-            icon: const Icon(Icons.menu),
-            onPressed: () {},
+          leading: Builder(
+            builder: (context) => IconButton(
+              icon: const Icon(Icons.menu),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            ),
           ),
           title: const _ScanBrandTitle(),
           centerTitle: true,
@@ -376,13 +384,21 @@ class _CornerPainter extends CustomPainter {
     const length = 24.0;
     final corners = [
       [Offset(0, length), Offset.zero, Offset(length, 0)],
-      [Offset(size.width - length, 0), Offset(size.width, 0),
-        Offset(size.width, length)],
-      [Offset(0, size.height - length), Offset(0, size.height),
-        Offset(length, size.height)],
-      [Offset(size.width, size.height - length),
+      [
+        Offset(size.width - length, 0),
+        Offset(size.width, 0),
+        Offset(size.width, length)
+      ],
+      [
+        Offset(0, size.height - length),
+        Offset(0, size.height),
+        Offset(length, size.height)
+      ],
+      [
+        Offset(size.width, size.height - length),
         Offset(size.width, size.height),
-        Offset(size.width - length, size.height)],
+        Offset(size.width - length, size.height)
+      ],
     ];
     for (final corner in corners) {
       canvas.drawLine(corner[0], corner[1], paint);

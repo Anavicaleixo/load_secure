@@ -5,12 +5,16 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/supabase/auth_service.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/bottom_nav_bar.dart';
 import '../../cargos/models/cargo_model.dart';
 import '../../cargos/services/cargo_service.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final String? initialSection;
+
+  const DashboardScreen({super.key, this.initialSection});
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -24,6 +28,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late Future<List<Map<String, dynamic>>> _impactsFuture;
   final PageController _columnsPageCtrl = PageController();
   final ScrollController _mainScrollCtrl = ScrollController();
+  final GlobalKey _movementsSectionKey = GlobalKey();
+  final GlobalKey _impactsSectionKey = GlobalKey();
 
   @override
   void initState() {
@@ -31,6 +37,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _cargosFuture = _cargoService.fetchCargos();
     _movementsFuture = _cargoService.fetchRecentMovements();
     _impactsFuture = _cargoService.fetchRecentImpacts();
+    _scheduleSectionScroll(widget.initialSection);
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection) {
+      _scheduleSectionScroll(widget.initialSection);
+    }
+  }
+
+  void _scheduleSectionScroll(String? section) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (section == null || section.isEmpty) {
+        if (_mainScrollCtrl.hasClients) {
+          _mainScrollCtrl.animateTo(
+            0,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOut,
+          );
+        }
+        return;
+      }
+
+      final key = section == 'impactos'
+          ? _impactsSectionKey
+          : section == 'movimentacoes'
+              ? _movementsSectionKey
+              : null;
+      final targetContext = key?.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut,
+          alignment: 0.08,
+        );
+      }
+    });
   }
 
   @override
@@ -58,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final firstName = userName.split(' ').first;
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
+      drawer: const AppDrawer(),
       appBar: _buildAppBar(),
       body: SingleChildScrollView(
         controller: _mainScrollCtrl,
@@ -72,9 +119,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _buildSwipeHint(),
             _buildSummaryCards(),
             const SizedBox(height: 24),
-            _buildCriticalPoints(),
+            KeyedSubtree(
+              key: _movementsSectionKey,
+              child: _buildCriticalPoints(),
+            ),
             const SizedBox(height: 24),
-            _buildTwoColumnsSection(),
+            KeyedSubtree(
+              key: _impactsSectionKey,
+              child: _buildTwoColumnsSection(),
+            ),
           ],
         ),
       ),
@@ -88,7 +141,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      leading: IconButton(icon: const Icon(Icons.menu, color: Colors.white), onPressed: () {}),
+      leading: Builder(
+        builder: (context) => IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white),
+          onPressed: () => Scaffold.of(context).openDrawer(),
+        ),
+      ),
       title: RichText(
         text: TextSpan(children: [
           TextSpan(text: 'LOAD', style: GoogleFonts.rajdhani(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1.5)),

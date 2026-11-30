@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/supabase/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_drawer.dart';
 import '../../../shared/widgets/bottom_nav_bar.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -104,15 +105,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = _authService.currentUser;
     return Scaffold(
       backgroundColor: AppColors.backgroundDark,
+      drawer: const AppDrawer(),
       appBar: AppBar(
         backgroundColor: Colors.black,
-        leading: IconButton(
-          tooltip: 'Abrir menu',
-          icon: const Icon(Icons.menu),
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content:
-                    Text('Use a navegação inferior para acessar as telas.')),
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: 'Abrir menu',
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
         title: const _BrandTitle(),
